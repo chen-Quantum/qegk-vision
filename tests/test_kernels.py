@@ -42,22 +42,14 @@ def test_quantum_distance_range() -> None:
     assert (D >= 0).all() and (D <= np.pi / 2 + 1e-9).all()
 
 
-def _to_orbit_states(images, n_qubits=4, seed=0, feature_map="entangled_cx"):
-    from src.features import images_to_angles
-    from src.groups import d4_actions
-    out = []
-    actions = list(d4_actions().values())
-    for img in images:
-        orbit = np.stack([g(img) for g in actions], axis=0)
-        _, angles = images_to_angles(orbit, n_qubits=n_qubits, seed=seed)
-        out.append(states(angles, feature_map=feature_map))
-    return out
-
-
 def test_group_averaged_kernel_symmetry() -> None:
     rng = np.random.default_rng(3)
     imgs = rng.standard_normal((4, 4, 4)).astype(np.float32)
-    orbits = _to_orbit_states(imgs)
+    from src.experiments import _orbit_states
+    from src.features import AngleTransform
+
+    encoder = AngleTransform.fit(imgs, 4, 0)
+    orbits = _orbit_states(imgs, make_group("D4"), encoder)
     K_G = group_kernel_matrix(orbits)
     assert K_G.shape == (4, 4)
     assert np.allclose(K_G, K_G.T, atol=1e-12)

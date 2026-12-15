@@ -1,6 +1,6 @@
-"""Produce polished release media under outputs/release_media/.
+"""Produce polished release media under outputs/release_media_train_only/.
 
-Uses cached experiment metrics in outputs/experiments/ if available; runs a
+Uses cached experiment metrics in outputs/experiments_train_only/ if available; runs a
 quick suite otherwise.
 """
 
@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-OUT_EXP = ROOT / "outputs" / "experiments"
-OUT_REL = ROOT / "outputs" / "release_media"
+OUT_EXP = ROOT / "outputs" / "experiments_train_only"
+OUT_REL = ROOT / "outputs" / "release_media_train_only"
 
 from src.datasets import d4_shapes, parity_patch
 from src.experiments import long_table
@@ -41,7 +41,8 @@ def _ensure_metrics_exist() -> dict:
     p = OUT_EXP / "all_metrics.json"
     if not p.exists():
         from scripts.run_all_experiments import main as run_main
-        run_main(["--quick"])
+        if run_main(["--quick"]):
+            raise RuntimeError("Quick suite failed")
     with p.open() as fh:
         return json.load(fh)
 

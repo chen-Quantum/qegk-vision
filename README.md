@@ -1,18 +1,69 @@
-# QEGK: Entangled Group-Equivariant Quantum Kernels
+# QEGK Vision
 
-A simulator-based research prototype for **symmetry-aware image kernels**. Small
-image patches are encoded into quantum-inspired feature states, compared with a
-fidelity-style kernel, and that kernel is averaged over a finite symmetry group
-(rotations / reflections) so the similarity score is invariant to those
-transformations. The audit below uses matched classical and circuit controls on a low-data symmetry task.
+**When should a classifier ignore a rotation?** On synthetic L and T shapes, averaging over the eight rotations and reflections of a square helped both an RBF kernel and a fidelity kernel. On pairs of horizontal and vertical bars, it erased the distinction the classifier needed.
 
-<p align="center">
-  <img src="outputs/public_readme/hero.png" width="760">
-</p>
+[Study design and paired intervals](docs/controlled.md) · [Run the study](scripts/run_controlled.py) · [Predictions](outputs/controlled/predictions.csv) · [Summary](outputs/controlled/summary.csv)
 
-> Simulator-based research prototype. No quantum-advantage claim.
+![Four kernels on shape and orientation](outputs/controlled/figure.svg)
 
-## Reproducible audit: symmetry versus circuit structure
+| Test accuracy | RBF | RBF + D4 | Fidelity | Fidelity + D4 |
+| --- | ---: | ---: | ---: | ---: |
+| Shape | 79.38% | 99.06% | 80.94% | 99.06% |
+| Orientation | 83.28% | 50.00% | 82.97% | 50.00% |
+
+These are eight independent synthetic splits per task, with 40 held-out sources per split. Both pooled classifiers got **317 of 320** shapes right. For orientation, each test source appears twice with opposite labels. An invariant classifier gives both views the same prediction and must score exactly 50% on these pairs.
+
+## Reproduce the table on a CPU
+
+Use Python 3.12 in the repository root. No device, account or dataset download is needed.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-control.txt
+python scripts/run_controlled.py --out run
+python -m unittest tests.test_controlled
+```
+
+Compare `run/summary.csv` and `run/contrasts.csv` to the [published tables](outputs/controlled). The script also saves the split IDs, validation scores, predictions and figure. Across two tested dependency sets the aggregate tables agreed. Numerically tied SVM decisions on orientation pairs sometimes flipped both predictions together without changing any pair score.
+
+## What the comparison measures
+
+The four conditions share training data, fitted preprocessing, validation grids and test examples. D4 pooling averages the kernel over both inputs' orbits. The fidelity comes from four data-dependent Ry rotations followed by the same CX chain on every state. For any two states, that final unitary cancels in the overlap. The resulting kernel can be evaluated directly on a CPU. These experiments show the effect of the symmetry assumption, with no evidence for a quantum speedup or a benefit from the fixed entangler.
+
+[Circuit audit and interactive results](https://chengadi.science/qegk-vision/) · [Legacy illustrations](#illustrations)
+
+## Preprocessing correction
+
+The [original runner](https://github.com/chen-Quantum/qegk-vision/blob/86bdf2fde161be33dec73b2cf3c6a19c3e2dc901/src/experiments.py#L81-L129) fit a scaler separately on each test batch and on each group orbit. On a seeded 8/4 split, encoding each test image by itself returned all zeros. The largest change versus encoding the four together was about 3.14 radians. This was dependence on the other inputs in a batch. Test labels were not used to fit the scaler.
+
+The classifier, anomaly detector and group paths now fit on training images once. Held-out values are clipped to the training range. A constant projected dimension maps to zero. For inference, keep the fitted object:
+
+```python
+from src.features import AngleTransform
+
+encoder = AngleTransform.fit(train_images, n_qubits=4, seed=0)
+encoder.save("encoder.npz")
+angles = AngleTransform.load("encoder.npz").transform(test_images)
+```
+
+[Regression tests](tests/test_preprocessing.py) check singletons, permutations, added outliers, kernel rows, serialization and fidelity against Qiskit. On the same fixture, both angle and kernel differences fell below 1e-12.
+
+## Qiskit suite and historical outputs
+
+To check the circuits and rerun the broader exploratory suite, install the full dependencies in a separate Python 3.12 environment.
+
+```bash
+python -m pip install -r requirements.txt
+python -m pytest -q
+python scripts/run_all_experiments.py
+```
+
+[Corrected per-seed values](outputs/experiments_train_only/all_metrics.csv) cover 20 experiments and five seeds. The full run used NumPy 2.5.5, SciPy 1.18.1, scikit-learn 1.10.0 and Qiskit 2.6.3. The `--quick` flag changes sample sizes and seeds and overwrites that local run. The broader suite uses raw-pixel classical baselines, may repeat binary patches between splits, and explores multiple methods. Its best-method differences are descriptive. Use the four-condition study above to isolate symmetry.
+
+The old `outputs/experiments`, `outputs/public_readme` and `outputs/release_media` are historical material from before the fix. Their metrics should not be used as current results. The original depth sweep also failed to pass the requested depth into the circuit. The corrected sweep constructs different circuits whose fixed final gates leave fidelity unchanged.
+
+## Separate audit of circuit structure
 
 The fixed CX chain (including the fixed refresh rotations) does not change the
 **ideal fidelity kernel**. With the same preprocessing, the states are
@@ -38,12 +89,12 @@ Every arm uses identical data, deterministic preprocessing and SVM settings.
 D4 averaging changes accuracy by **+25.9 pp** for the separable baseline
 (paired seed bootstrap 95% interval: +15.9 to +35.2 pp). With the same D4
 averaging, adding RZZ to the matched local phase control changes it by
-**+0.8 pp** (−0.8 to +2.4 pp). This small experiment does not establish an
+**+0.8 pp** (-0.8 to +2.4 pp). This small experiment does not establish an
 RZZ benefit. These are synthetic simulator results, not hardware results or
 a test of advantage over broadly tuned classical methods.
 
 The audit checks depths 0, 1 and 2 against Qiskit on 48 six-qubit angle vectors
-(2,304 overlap entries each; maximum discrepancy 1.8 × 10⁻¹⁵), then checks the
+(2,304 overlap entries each, maximum discrepancy 1.8 × 10⁻¹⁵), then checks the
 vectorized input-dependent ring against the original Qiskit circuit.
 
 ```bash
@@ -55,10 +106,12 @@ pytest -q tests/test_symmetry_audit.py
 [Audit source](scripts/run_symmetry_audit.py)
 
 
+This audit uses a different task distribution, circuit width, split count and regularization protocol from the shape and orientation control above. Its intervals resample seeds. Compare methods within each study.
+
 ## Core idea
 
 - Each input is mapped to a normalized feature state via a parameterized encoding.
-- Two inputs are compared by a **fidelity kernel** — the squared overlap of their states.
+- Two inputs are compared by a **fidelity kernel**, the squared overlap of their states.
 - To build in symmetry, the kernel is **averaged over a finite group** $G$ of input
   transformations (for example the eight rotations and reflections of a square).
 - The resulting kernel feeds a standard kernel SVM (classification) or a
@@ -86,42 +139,8 @@ k_{G}(x,y) \;=\; \frac{1}{|G|^{2}} \sum_{g,h \in G}
 By construction $k_G$ is two-sided $G$-invariant, i.e. $k_G(g\!\cdot\! x,\,y)=k_G(x,y)$
 for every $g \in G$.
 
-## Legacy exploratory visuals and results
+## Illustrations
 
-<p align="center">
-  <img src="outputs/public_readme/selected_result.png" width="520">
-</p>
+![D4 examples](outputs/public_readme/gallery.png)
 
-*Legacy exploratory results. Preprocessing and group averaging were not matched across all arms; use the audit above for that comparison.*
-
-<p align="center">
-  <img src="outputs/public_readme/gallery.png" width="760">
-</p>
-
-*Selected qualitative example inputs and their transformations.*
-
-## How to run
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-python scripts/run_all_experiments.py --quick
-pytest -q
-```
-
-## Results status
-
-- Exploratory, simulator-based, small scale.
-- Legacy exploratory comparisons are not evidence for a gain from entanglement.
-- The new audit controls the symmetry prior and preprocessing, and uses a small, synthetic dataset.
-- No quantum advantage is claimed. No state-of-the-art claim is made.
-
-## Limitations
-
-- Statevector simulator only, few qubits — classically tractable by design.
-- Synthetic / small datasets chosen to probe symmetry and low-data regimes, not
-  for external validity.
-- No hardware noise model; finite-shot estimation would degrade the kernel.
-- Classical kernel methods are the only baselines; deep models are out of scope.
+[Original project overview](outputs/public_readme/hero.png) · [Historical results plot before the preprocessing fix](outputs/public_readme/selected_result.png)

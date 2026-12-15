@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-OUT_DIR = ROOT / "outputs" / "experiments"
+OUT_DIR = ROOT / "outputs" / "experiments_train_only"
 
 
 def _write_metrics(summary: Dict[str, Any], rows: List[Dict[str, Any]]) -> None:
@@ -46,7 +46,7 @@ def _write_metrics(summary: Dict[str, Any], rows: List[Dict[str, Any]]) -> None:
                     "seed": seed, "method": method, "value": value,
                 })
     if flat_rows:
-        keys = list(flat_rows[0].keys())
+        keys = list(dict.fromkeys(key for row in flat_rows for key in row))
         with (OUT_DIR / "all_metrics.csv").open("w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=keys)
             w.writeheader()
@@ -63,7 +63,7 @@ def _write_metrics(summary: Dict[str, Any], rows: List[Dict[str, Any]]) -> None:
 
 
 def _per_experiment_plots(summary: Dict[str, Any]) -> None:
-    """Write a small bar plot per experiment in outputs/experiments/per_experiment_plots/."""
+    """Write a small bar plot per experiment in outputs/experiments_train_only/per_experiment_plots/."""
     import matplotlib.pyplot as plt
     out = OUT_DIR / "per_experiment_plots"
     out.mkdir(parents=True, exist_ok=True)
@@ -134,7 +134,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(f"\n[QEGK] suite finished in {summary['elapsed_seconds']:.1f}s")
     print(f"[QEGK] outputs in {OUT_DIR}")
-    return 0
+    return int(any("error" in result for result in summary["results"]))
 
 
 if __name__ == "__main__":

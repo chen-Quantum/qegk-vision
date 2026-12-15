@@ -1,0 +1,9 @@
+task,first,second,estimate,lo95,hi95
+shape,rbf_d4,rbf,0.196875,0.15625,0.240625
+shape,fidelity_d4,fidelity,0.18125,0.14375,0.221875
+shape,fidelity,rbf,0.015625,0.0,0.034375
+shape,fidelity_d4,rbf_d4,0.0,0.0,0.0
+orientation,rbf_d4,rbf,-0.3328125,-0.359375,-0.30625
+orientation,fidelity_d4,fidelity,-0.3296875,-0.3546875,-0.303125
+orientation,fidelity,rbf,-0.003125,-0.015625,0.009375
+orientation,fidelity_d4,rbf_d4,0.0,0.0,0.0

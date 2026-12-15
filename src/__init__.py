@@ -1,15 +1,13 @@
-"""QEGK: Entangled Group-Equivariant Quantum Kernels for Visual Anomaly
-and Symmetry Detection.
+"""QEGK Vision: simulated fidelity kernels and symmetry controls.
 
-Simulator-based research prototype. No claim of true quantum advantage; we
-instead measure a "quantum advantage signal" - cases where the entangled
-quantum kernel beats matched classical baselines under the same low-data,
-low-feature, or symmetry-heavy constraints.
+The matched study lives in src.controlled. The wider exploratory suite
+uses raw-pixel baselines and cannot isolate a quantum advantage.
 """
 
 SEED = 0xBEEF1234  # 0xbeef1234 == 3203386420
 
 __all__ = [
+    "controlled",
     "groups",
     "datasets",
     "features",

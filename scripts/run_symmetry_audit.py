@@ -12,7 +12,7 @@ from sklearn.svm import SVC
 
 from src.datasets import d4_shapes
 from src.feature_maps import build_circuit
-from src.features import stack_features
+from src.features import AngleTransform
 from src.groups import d4_orbit
 
 SEEDS = tuple(range(12))
@@ -22,18 +22,7 @@ TRAIN, TEST, NOISE = 24, 96, 0.22
 
 def fit_angles(train, width, seed):
     """Fit only to training originals; each transform is batch independent."""
-    raw = stack_features(train).astype(float)
-    mu, std = raw.mean(0), raw.std(0)
-    std = np.where(std < 1e-12, 1.0, std)
-    projection = np.linalg.qr(np.random.default_rng(seed).normal(
-        size=(raw.shape[1], width)), mode="reduced")[0]
-    reference = ((raw - mu) / std) @ projection
-    origin = reference.min(0)
-    span = np.where(np.ptp(reference, axis=0) < 1e-12, 1.0, np.ptp(reference, axis=0))
-    def transform(images):
-        x = ((stack_features(images).astype(float) - mu) / std) @ projection
-        return np.pi * np.clip((x - origin) / span, 0, 1)
-    return transform
+    return AngleTransform.fit(train, width, seed).transform
 
 
 def ry_fidelity(a, b):

@@ -43,10 +43,9 @@ def parity_patch(n: int = 200, patch: int = 2, seed: int = SEED,
     """Binary classification where the label is the parity of the number of
     "on" cells in a small {0,1} patch.
 
-    Parity is a textbook 'hard for kernels without products' target: a plain
-    RBF on the raw pixels cannot separate the two classes, while a feature
-    map that introduces multiplicative interactions (ZZ entanglement, or a
-    polynomial kernel of sufficient degree) can.
+    The noiseless 2x2 task has just 16 patterns, so random splits can
+    repeat inputs. A Gaussian kernel can interpolate distinct patterns.
+    This is a smoke test, not evidence of an expressivity separation.
 
     Parameters
     ----------

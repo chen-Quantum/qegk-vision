@@ -33,8 +33,8 @@ def separable_ry(theta: np.ndarray, **_: object) -> QuantumCircuit:
 def entangled_cx(theta: np.ndarray, entanglement_depth: int = 1,
                  **_: object) -> QuantumCircuit:
     """Ry per qubit followed by `entanglement_depth` linear CX chains, each
-    chain preceded by a fresh Ry layer (parameter-free; constant pi/4 to
-    keep the depth-effect visible at depth >= 2).
+    pair of chains separated by a constant Ry(pi/4) layer. This common
+    unitary changes the states, but cancels from pairwise fidelities.
     """
     theta = np.asarray(theta, dtype=float).flatten()
     n = theta.size

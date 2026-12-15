@@ -5,6 +5,7 @@ to either a quantum feature map or a classical kernel.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Iterable, Tuple
 
 import numpy as np
@@ -103,31 +104,68 @@ def _orthonormal(rng: np.random.Generator, d_in: int, d_out: int) -> np.ndarray:
     return q[:, :d_out]
 
 
+@dataclass(frozen=True)
+class AngleTransform:
+    """Training statistics for the image-to-circuit map, reusable at inference."""
+
+    mean: np.ndarray
+    scale: np.ndarray
+    projection: np.ndarray
+    low: np.ndarray
+    high: np.ndarray
+
+    @classmethod
+    def fit(cls, images: np.ndarray, n_qubits: int, seed: int = SEED) -> AngleTransform:
+        return cls.fit_raw(stack_features(images), n_qubits, seed)
+
+    @classmethod
+    def fit_raw(cls, raw: np.ndarray, n_qubits: int, seed: int = SEED) -> AngleTransform:
+        raw = np.asarray(raw, dtype=np.float64)
+        if raw.ndim != 2 or not len(raw) or not np.isfinite(raw).all():
+            raise ValueError("Expected a non-empty finite training matrix")
+        if not 1 <= n_qubits <= raw.shape[1]:
+            raise ValueError("n_qubits must be between 1 and the descriptor width")
+        mu, sigma = raw.mean(axis=0), raw.std(axis=0)
+        scale = np.where(sigma < 1e-12, 1.0, sigma)
+        projection = _orthonormal(np.random.default_rng(seed), raw.shape[1], n_qubits)
+        z = ((raw - mu) / scale) @ projection
+        return cls(mu, scale, projection, z.min(axis=0), z.max(axis=0))
+
+    def transform_raw(self, raw: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        raw = np.asarray(raw, dtype=np.float64)
+        if raw.ndim != 2 or raw.shape[1] != self.mean.size or not np.isfinite(raw).all():
+            raise ValueError("Expected finite rows with the fitted descriptor width")
+        z = ((raw - self.mean) / self.scale) @ self.projection
+        span = self.high - self.low
+        # A constant training projection carries no learned range. Lock it to zero.
+        unit = np.divide(z - self.low, span, out=np.zeros_like(z), where=span >= 1e-12)
+        return z, np.pi * np.clip(unit, 0.0, 1.0)
+
+    def transform(self, images: np.ndarray) -> np.ndarray:
+        """Map any batch using only the fitted statistics. Angles are in radians."""
+        return self.transform_raw(stack_features(images))[1]
+
+    def save(self, path) -> None:
+        """Persist numeric parameters, including the actual projection, to an NPZ."""
+        np.savez(path, mean=self.mean, scale=self.scale, projection=self.projection,
+                 low=self.low, high=self.high)
+
+    @classmethod
+    def load(cls, path) -> AngleTransform:
+        with np.load(path, allow_pickle=False) as data:
+            return cls(**{key: data[key] for key in
+                          ("mean", "scale", "projection", "low", "high")})
+
+
 def reduce_to_qubits(raw: np.ndarray, n_qubits: int,
                       seed: int = SEED) -> Tuple[np.ndarray, np.ndarray]:
-    """Standardise then project to `n_qubits` real dimensions, finally
-    min-max scale to angles in [0, pi].
-
-    Returns
-    -------
-    reduced : (N, n_qubits) - standardized then orthonormal-projected
-    angles  : (N, n_qubits) - scaled to [0, pi] per dimension
-    """
-    rng = np.random.default_rng(seed)
-    mu = raw.mean(axis=0, keepdims=True)
-    sigma = raw.std(axis=0, keepdims=True)
-    sigma = np.where(sigma < 1e-12, 1.0, sigma)
-    Z = (raw - mu) / sigma
-    P = _orthonormal(rng, raw.shape[1], n_qubits)
-    reduced = Z @ P
-    rmin = reduced.min(axis=0, keepdims=True)
-    rmax = reduced.max(axis=0, keepdims=True)
-    span = np.where(rmax - rmin < 1e-12, 1.0, rmax - rmin)
-    angles = (reduced - rmin) / span * np.pi
+    """Fit and encode one training set. Use AngleTransform for held-out inputs."""
+    transform = AngleTransform.fit_raw(raw, n_qubits, seed)
+    reduced, angles = transform.transform_raw(raw)
     return reduced.astype(np.float32), angles.astype(np.float32)
 
 
 def images_to_angles(images: np.ndarray, n_qubits: int,
                       seed: int = SEED) -> Tuple[np.ndarray, np.ndarray]:
-    raw = stack_features(images)
-    return reduce_to_qubits(raw, n_qubits=n_qubits, seed=seed)
+    """Fit and encode one training set, e.g. for illustrations. Never refit on test."""
+    return reduce_to_qubits(stack_features(images), n_qubits=n_qubits, seed=seed)

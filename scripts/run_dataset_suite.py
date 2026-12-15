@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 from scripts.run_all_experiments import _per_experiment_plots, _write_metrics
 from src.experiments import QUICK_SEEDS, FULL_SEEDS, all_experiments, long_table, run_suite
 
-OUT_DIR = ROOT / "outputs" / "experiments"
+OUT_DIR = ROOT / "outputs" / "experiments_train_only"
 
 
 def main() -> int:
@@ -33,7 +33,7 @@ def main() -> int:
     _write_metrics(summary, rows)
     _per_experiment_plots(summary)
     print(f"[QEGK {args.dataset}] outputs in {OUT_DIR}")
-    return 0
+    return int(any("error" in result for result in summary["results"]))
 
 
 if __name__ == "__main__":

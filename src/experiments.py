@@ -29,7 +29,7 @@ from .datasets import (
     Dataset, d4_shapes, defect_patches, fashion_mnist_pair, medmnist_pair,
     parity_patch,
 )
-from .features import images_to_angles
+from .features import AngleTransform
 from .groups import make_group
 from .kernels import (
     CLASSICAL_KERNELS,
@@ -56,12 +56,6 @@ QUICK_SEEDS = [0, 1]
 FULL_SEEDS = [0, 1, 2, 3, 4]
 
 
-def _angles_from(images: np.ndarray, n_qubits: int, seed: int
-                  ) -> np.ndarray:
-    _, angles = images_to_angles(images, n_qubits=n_qubits, seed=seed)
-    return angles
-
-
 # -----------------------------------------------------------------------
 # Per-method classification accuracy on one (train, test) split
 # -----------------------------------------------------------------------
@@ -78,13 +72,14 @@ def _run_classification_methods(
 ) -> Dict[str, float]:
     """Returns {method_name: accuracy}."""
     out: Dict[str, float] = {}
-    angles_train = _angles_from(X_train, n_qubits, seed=seed)
-    angles_test = _angles_from(X_test, n_qubits, seed=seed)
+    encoder = AngleTransform.fit(X_train, n_qubits, seed)
+    angles_train = encoder.transform(X_train)
+    angles_test = encoder.transform(X_test)
 
     # Plain (no-group) quantum kernels.
     for fm in feature_maps:
-        s_train = states(angles_train, feature_map=fm)
-        s_test = states(angles_test, feature_map=fm)
+        s_train = states(angles_train, feature_map=fm, entanglement_depth=fm_depth)
+        s_test = states(angles_test, feature_map=fm, entanglement_depth=fm_depth)
         K_tr = quantum_kernel(s_train)
         K_te = quantum_kernel(s_test, s_train)
         r = svm_with_kernel(K_tr, y_train, K_te, y_test, seed=seed)
@@ -94,10 +89,8 @@ def _run_classification_methods(
     # this isolates the contribution of group averaging from the choice of map.
     G = make_group(group_name)
     if G.size > 1:
-        orbit_train = _orbit_states(X_train, G, n_qubits, seed=seed,
-                                    feature_map="entangled_cx")
-        orbit_test = _orbit_states(X_test, G, n_qubits, seed=seed,
-                                    feature_map="entangled_cx")
+        orbit_train = _orbit_states(X_train, G, encoder, fm_depth=fm_depth)
+        orbit_test = _orbit_states(X_test, G, encoder, fm_depth=fm_depth)
         K_tr = group_kernel_matrix(orbit_train)
         K_te = group_kernel_matrix(orbit_test, orbit_train)
         r = svm_with_kernel(K_tr, y_train, K_te, y_test, seed=seed)
@@ -117,16 +110,14 @@ def _run_classification_methods(
     return out
 
 
-def _orbit_states(images: np.ndarray, group, n_qubits: int, seed: int,
-                  feature_map: str = "entangled_cx") -> List[List]:
-    """For each image, build a list of |G| Statevectors over its orbit."""
-    out = []
-    for img in images:
-        orbit_imgs = group.orbit(img)
-        _, angles = images_to_angles(np.stack(orbit_imgs, axis=0),
-                                      n_qubits=n_qubits, seed=seed)
-        out.append(states(angles, feature_map=feature_map))
-    return out
+def _orbit_states(images: np.ndarray, group, encoder: AngleTransform,
+                  feature_map: str = "entangled_cx", fm_depth: int = 1) -> List[List]:
+    """Apply the same training transform to every view, for both splits."""
+    return [
+        states(encoder.transform(np.stack(group.orbit(img))),
+               feature_map=feature_map, entanglement_depth=fm_depth)
+        for img in images
+    ]
 
 
 # -----------------------------------------------------------------------
@@ -139,8 +130,9 @@ def _run_anomaly_methods(
     seed: int,
 ) -> Dict[str, float]:
     out: Dict[str, float] = {}
-    angles_train = _angles_from(X_train_clean, n_qubits, seed=seed)
-    angles_test = _angles_from(X_test, n_qubits, seed=seed)
+    encoder = AngleTransform.fit(X_train_clean, n_qubits, seed)
+    angles_train = encoder.transform(X_train_clean)
+    angles_test = encoder.transform(X_test)
     for fm in feature_maps:
         s_train = states(angles_train, feature_map=fm)
         s_test = states(angles_test, feature_map=fm)
@@ -403,7 +395,8 @@ def run_suite(experiments: Sequence[Experiment], seeds: Sequence[int],
                  "seeds": list(seeds), "per_seed": []}
         all_results.append(r)
     elapsed = time.time() - t0
-    summary = {"elapsed_seconds": elapsed,
+    summary = {"preprocessing": "training-only-v1",
+               "elapsed_seconds": elapsed,
                 "n_experiments": len(experiments),
                 "seeds": list(seeds),
                 "results": all_results}
