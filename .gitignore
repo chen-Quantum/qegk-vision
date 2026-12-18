@@ -5,5 +5,8 @@ __pycache__/
 .mypy_cache/
 *.pyc
 
+# Local control study results
+/run/
+
 # OS
 .DS_Store

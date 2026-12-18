@@ -21,11 +21,11 @@ Use Python 3.12 in the repository root. No device, account or dataset download i
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-control.txt
-python scripts/run_controlled.py --out run
+python scripts/run_controlled.py
 python -m unittest tests.test_controlled
 ```
 
-Compare `run/summary.csv` and `run/contrasts.csv` to the [published tables](outputs/controlled). The script also saves the split IDs, validation scores, predictions and figure. Across two tested dependency sets the aggregate tables agreed. Numerically tied SVM decisions on orientation pairs sometimes flipped both predictions together without changing any pair score.
+The script writes to `run/` and replaces the previous run there. Use `--out run2` to keep both runs. Compare `run/summary.csv` and `run/contrasts.csv` to the [published tables](outputs/controlled). The script also saves the split IDs, validation scores, predictions and figure. Across two tested dependency sets the aggregate tables agreed. Numerically tied SVM decisions on orientation pairs sometimes flipped both predictions together without changing any pair score.
 
 ## What the comparison measures
 

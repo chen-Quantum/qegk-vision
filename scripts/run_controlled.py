@@ -15,6 +15,8 @@ if str(ROOT) not in sys.path:
 
 from src.controlled import METHODS, SEEDS, TASKS, by_source, run_fold, summarize
 
+TABLES = ("splits", "folds", "predictions", "summary", "contrasts")
+
 
 def plot(rows, path):
     fig = Figure(figsize=(11, 4.25), facecolor="white")
@@ -52,12 +54,31 @@ def plot(rows, path):
         fig.savefig(path, metadata={"Date": None, "Title": "D4 pooling on shape and orientation"})
 
 
-def main():
+def output_dir(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, default=ROOT / "outputs" / "controlled")
-    out = parser.parse_args().out
+    parser.add_argument("--out", type=Path, default=ROOT / "run",
+                        help="Directory for this run (default: run/ in the repository)")
+    out = parser.parse_args(argv).out.resolve()
+    published = (ROOT / "outputs" / "controlled").resolve()
+    if out.exists() and not out.is_dir():
+        parser.error(f"{out} is not a directory. Choose another --out directory.")
+    if out == published or (out.exists() and published.exists() and out.samefile(published)):
+        parser.error("outputs/controlled holds the published results. Choose another --out directory.")
+
+    # Check all destinations before opening the first CSV, including links across filenames.
+    for name in [f"{table}.csv" for table in TABLES] + ["figure.svg"]:
+        target = out / name
+        if target.is_symlink() or (target.exists() and (
+            not target.is_file() or target.stat().st_nlink > 1
+        )):
+            parser.error(f"Cannot safely replace {target}. Choose another --out directory.")
+    return out
+
+
+def main(argv=None):
+    out = output_dir(argv)
     out.mkdir(parents=True, exist_ok=True)
-    tables = {name: [] for name in ("splits", "folds", "predictions", "summary", "contrasts")}
+    tables = {name: [] for name in TABLES}
     for task in TASKS:
         folds = []
         for seed in SEEDS:

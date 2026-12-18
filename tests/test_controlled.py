@@ -1,14 +1,65 @@
 """CPU checks for the D4 controls, including a circuit-level fidelity check."""
 
+from contextlib import redirect_stderr
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
+from scripts import run_controlled
 from src.controlled import (
     METHODS, SEEDS, SIZES, TASKS, TOL, by_source, encode, kernel, run_fold, sample, summarize,
 )
 from src.features import AngleTransform
 from src.groups import d4_orbit
+
+
+class TestOutputDirectory(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(run_controlled, "ROOT", self.root))
+        self.published = self.root / "outputs" / "controlled"
+        self.published.mkdir(parents=True)
+        self.reference = self.published / "summary.csv"
+        self.reference.write_text("original")
+
+    def assert_refused(self, path):
+        with patch.object(run_controlled, "run_fold") as fold:
+            with redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit) as exc:
+                run_controlled.main(["--out", str(path)])
+            fold.assert_not_called()
+        self.assertEqual(exc.exception.code, 2)
+        self.assertIn("Choose another --out", err.getvalue())
+        self.assertEqual(self.reference.read_text(), "original")
+
+    def test_default_and_custom_runs(self):
+        self.assertEqual(run_controlled.output_dir([]), self.root / "run")
+        other = self.root / "other"
+        other.mkdir()
+        (other / "summary.csv").write_text("previous run")
+        self.assertEqual(run_controlled.output_dir(["--out", str(other)]), other)
+
+    def test_reject_published_directory_and_alias(self):
+        self.assert_refused(self.published)
+        alias = self.root / "alias"
+        alias.symlink_to(self.published, target_is_directory=True)
+        self.assert_refused(alias)
+
+    def test_reject_linked_figure_before_writing_tables(self):
+        for kind in ("symlink", "hardlink"):
+            with self.subTest(kind=kind):
+                out = self.root / kind
+                out.mkdir()
+                figure = out / "figure.svg"
+                if kind == "symlink":
+                    figure.symlink_to(self.reference)
+                else:
+                    figure.hardlink_to(self.reference)
+                self.assert_refused(out)
+                self.assertFalse((out / "splits.csv").exists())
 
 
 class TestControls(unittest.TestCase):

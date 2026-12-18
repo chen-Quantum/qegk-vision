@@ -80,7 +80,9 @@ python -m unittest tests.test_controlled
 python scripts/run_controlled.py --out rerun
 ```
 
-The default output directory is [outputs/controlled](../outputs/controlled).
+This example writes to `rerun/`. Without `--out`, the script uses `run/` in
+the repository root. It refuses to overwrite the [published results](../outputs/controlled)
+or write through linked output files. Use a fresh directory to keep a previous run.
 The CSV files record source partitions (`splits`), per-view held-out labels
 and predictions (`predictions`), validation scores, selected C and minimum
 training eigenvalues (`folds`), and aggregate accuracies (`summary`) and
