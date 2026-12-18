@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.controlled import METHODS, SEEDS, TASKS, by_source, run_fold, summarize
+from scripts.check_controlled import check_results
 
 TABLES = ("splits", "folds", "predictions", "summary", "contrasts")
 
@@ -54,11 +55,14 @@ def plot(rows, path):
         fig.savefig(path, metadata={"Date": None, "Title": "D4 pooling on shape and orientation"})
 
 
-def output_dir(argv=None):
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "run",
                         help="Directory for this run (default: run/ in the repository)")
-    out = parser.parse_args(argv).out.resolve()
+    parser.add_argument("--check", action="store_true",
+                        help="Compare all six outputs to the published study")
+    args = parser.parse_args(argv)
+    out = args.out.resolve()
     published = (ROOT / "outputs" / "controlled").resolve()
     if out.exists() and not out.is_dir():
         parser.error(f"{out} is not a directory. Choose another --out directory.")
@@ -72,22 +76,30 @@ def output_dir(argv=None):
             not target.is_file() or target.stat().st_nlink > 1
         )):
             parser.error(f"Cannot safely replace {target}. Choose another --out directory.")
-    return out
+    args.out = out
+    return args
 
 
 def main(argv=None):
-    out = output_dir(argv)
+    args = parse_args(argv)
+    out = args.out
     out.mkdir(parents=True, exist_ok=True)
     tables = {name: [] for name in TABLES}
+    margins = {}
     for task in TASKS:
         folds = []
         for seed in SEEDS:
-            data, predictions, rows = run_fold(task, seed)
+            scores = {} if args.check and task == "orientation" else None
+            data, predictions, rows = run_fold(task, seed, margins=scores)
             tables["folds"].extend(rows)
             for i in np.unique(data.source, return_index=True)[1]:
                 tables["splits"].append(dict(task=task, seed=seed, source=data.source[i],
                                              split=data.split[i]))
             for j, i in enumerate(np.flatnonzero(data.split == "test")):
+                if scores is not None:
+                    for method in ("rbf_d4", "fidelity_d4"):
+                        key = (str(seed), str(data.source[i]), str(data.labels[i]), method)
+                        margins[key] = scores[method][j]
                 tables["predictions"].append(dict(task=task, seed=seed, source=data.source[i],
                                                   label=data.labels[i],
                                                   **{m: predictions[m][j] for m in METHODS}))
@@ -103,6 +115,8 @@ def main(argv=None):
             writer.writeheader()
             writer.writerows(records)
     plot(tables["summary"], out / "figure.svg")
+    if args.check:
+        check_results(out, ROOT / "outputs" / "controlled", margins)
 
 
 if __name__ == "__main__":

@@ -17,12 +17,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -r requirements-control.txt
-      - run: python scripts/run_controlled.py --out run
-      - name: Compare with the published tables and figure
-        run: |
-          for file in contrasts.csv figure.svg folds.csv predictions.csv splits.csv summary.csv; do
-            cmp "run/$file" "outputs/controlled/$file"
-          done
+      - name: Reproduce and check all six published outputs
+        run: python scripts/run_controlled.py --check
       - run: python -m unittest tests.test_controlled -v
   full:
     runs-on: ubuntu-latest

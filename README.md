@@ -21,11 +21,11 @@ Use Python 3.12 in the repository root. No device, account or dataset download i
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-control.txt
-python scripts/run_controlled.py
+python scripts/run_controlled.py --check
 python -m unittest tests.test_controlled
 ```
 
-The script writes to `run/` and replaces the previous run there. Use `--out run2` to keep both runs. Compare `run/summary.csv` and `run/contrasts.csv` to the [published tables](outputs/controlled). The script also saves the split IDs, validation scores, predictions and figure. Across two tested dependency sets the aggregate tables agreed. Numerically tied SVM decisions on orientation pairs sometimes flipped both predictions together without changing any pair score.
+The script writes to `run/` and replaces the previous run there. Use `--out run2` to keep both runs. The `--check` flag verifies all six files against the [published results](outputs/controlled). It reports eigenvalue roundoff and counts tied orientation pairs that flipped together. See the [comparison rules](docs/controlled.md#reproduction) for the tolerances. The raw predictions stay in `run/predictions.csv`.
 
 ## What the comparison measures
 

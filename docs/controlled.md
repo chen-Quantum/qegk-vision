@@ -77,7 +77,7 @@ and Matplotlib installed, run
 
 ```bash
 python -m unittest tests.test_controlled
-python scripts/run_controlled.py --out rerun
+python scripts/run_controlled.py --out rerun --check
 ```
 
 This example writes to `rerun/`. Without `--out`, the script uses `run/` in
@@ -88,6 +88,23 @@ and predictions (`predictions`), validation scores, selected C and minimum
 training eigenvalues (`folds`), and aggregate accuracies (`summary`) and
 paired differences (`contrasts`) as fractions. Multiply differences by 100
 to obtain percentage points. Identify sources by (task, seed, source).
+
+Use the versions in `requirements-control.txt` for `--check`. The check
+compares the splits, summary, contrasts and SVG byte for byte. All fields
+in the fold and prediction tables must agree in order, with two exceptions
+for numerical variation across CPU libraries.
+
+- Minimum training eigenvalues can differ by at most 1e-12 in absolute
+  value. The original 1e-9 PSD check still applies to each training matrix.
+- A pooled orientation prediction may flip only if both views of the same
+  source flip together for that method and both absolute SVM decision
+  values are at most 1e-12. The new labels must agree with the signs of
+  those values (zero selects 1). Each pair must still score exactly 50%.
+  All shape and unpooled predictions must match exactly.
+
+These are checks on reproduction. They do not change model selection,
+the original decision rule or any saved predictions. A source contributes
+two flips to the reported count if both pooled methods flip on it.
 
 ## Observed results
 

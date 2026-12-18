@@ -1,6 +1,6 @@
 """CPU checks for the D4 controls, including a circuit-level fidelity check."""
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,6 +10,7 @@ from unittest.mock import patch
 import numpy as np
 
 from scripts import run_controlled
+from scripts.check_controlled import check_results
 from src.controlled import (
     METHODS, SEEDS, SIZES, TASKS, TOL, by_source, encode, kernel, run_fold, sample, summarize,
 )
@@ -36,11 +37,11 @@ class TestOutputDirectory(unittest.TestCase):
         self.assertEqual(self.reference.read_text(), "original")
 
     def test_default_and_custom_runs(self):
-        self.assertEqual(run_controlled.output_dir([]), self.root / "run")
+        self.assertEqual(run_controlled.parse_args([]).out, self.root / "run")
         other = self.root / "other"
         other.mkdir()
         (other / "summary.csv").write_text("previous run")
-        self.assertEqual(run_controlled.output_dir(["--out", str(other)]), other)
+        self.assertEqual(run_controlled.parse_args(["--out", str(other)]).out, other)
 
     def test_reject_published_directory_and_alias(self):
         self.assert_refused(self.published)
@@ -60,6 +61,53 @@ class TestOutputDirectory(unittest.TestCase):
                     figure.hardlink_to(self.reference)
                 self.assert_refused(out)
                 self.assertFalse((out / "splits.csv").exists())
+
+
+class TestReproduction(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.ref, self.out = root / "reference", root / "run"
+        self.margins = {("0", "8", label, "rbf_d4"): 1e-15 for label in ("0", "1")}
+        for folder in (self.ref, self.out):
+            folder.mkdir()
+            for name in ("summary.csv", "contrasts.csv", "splits.csv", "figure.svg"):
+                (folder / name).write_text("unchanged")
+            (folder / "folds.csv").write_text("min_eigenvalue,selected_C\n-6e-15,0.1\n")
+            (folder / "predictions.csv").write_text(
+                "task,seed,source,label,rbf,rbf_d4,fidelity,fidelity_d4\n"
+                "orientation,0,8,0,0,0,1,1\norientation,0,8,1,1,0,0,1\n")
+
+    def test_roundoff_and_complete_tied_pair(self):
+        (self.out / "folds.csv").write_text("min_eigenvalue,selected_C\n-4e-15,0.1\n")
+        path = self.out / "predictions.csv"
+        path.write_text(path.read_text().replace("0,0,1,1\n", "0,1,1,1\n")
+                        .replace("1,0,0,1\n", "1,1,0,1\n"))
+        with redirect_stdout(StringIO()) as report:
+            check_results(self.out, self.ref, self.margins)
+        self.assertIn("pair flips across methods: 1", report.getvalue())
+        self.margins["0", "8", "0", "rbf_d4"] = -1e-15
+        with self.assertRaisesRegex(ValueError, "disagrees with the SVM"):
+            check_results(self.out, self.ref, self.margins)
+        for margin in (1e-6, float("nan")):
+            self.margins["0", "8", "0", "rbf_d4"] = margin
+            with self.assertRaisesRegex(ValueError, "outside a tie"):
+                check_results(self.out, self.ref, self.margins)
+
+    def test_reject_changed_selection_eigenvalue_or_prediction(self):
+        for name, old, new in (("folds.csv", "0.1", "1.0"),
+                               ("folds.csv", "-6e-15", "1e-10"),
+                               ("folds.csv", "-6e-15", "nan"),
+                               ("predictions.csv", "0,0,1,1\n", "0,1,1,1\n"),
+                               ("predictions.csv", "0,0,1,1\n", "1,0,1,1\n"),
+                               ("predictions.csv", "orientation", "shape"),
+                               ("summary.csv", "unchanged", "changed")):
+            with self.subTest(name=name, new=new):
+                path = self.out / name
+                original = (self.ref / name).read_text()
+                path.write_text(original.replace(old, new, 1))
+                with self.assertRaises(ValueError):
+                    check_results(self.out, self.ref, self.margins)
+                path.write_text(original)
 
 
 class TestControls(unittest.TestCase):

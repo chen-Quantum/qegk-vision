@@ -81,7 +81,8 @@ def kernel(a, b, method):
     return values.mean(axis=(2, 3))
 
 
-def run_fold(task, seed):
+def run_fold(task, seed, *, margins=None):
+    """Optionally record the selected models' test margins for reproduction checks."""
     data = sample(task, seed)
     tr, val, te = (data.split == part for part in SIZES)
     transform = AngleTransform.fit(data.images[tr], n_qubits=4, seed=data.projection_seed)
@@ -96,6 +97,8 @@ def run_fold(task, seed):
         scores = [model.score(k[val], data.labels[val]) for model in models]
         index = int(np.argmax(scores))  # first maximum, ascending C
         pred = predictions[method] = models[index].predict(k[te])
+        if margins is not None:
+            margins[method] = models[index].decision_function(k[te])
         rows.append(dict(task=task, seed=seed, projection_seed=data.projection_seed,
                          method=method, min_eigenvalue=f"{smallest:.8g}",
                          **{f"val_C{c:g}": s for c, s in zip(C_GRID, scores)},
