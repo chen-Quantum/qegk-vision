@@ -83,6 +83,38 @@ def test_runner_uses_training_fit_only(family):
     np.testing.assert_array_equal(fit.call_args.args[0], train)
 
 
+@pytest.mark.parametrize("indices", [[2], [0, 1, 2, 3], [2, 3, 1, 0], [0, 4, 1, 2, 3]],
+                         ids=["single", "batch", "reordered", "outlier-inserted"])
+def test_kernel_rows_delivered_to_models(indices):
+    from src.controlled import encode, kernel
+
+    train, test = example()
+    pool = np.concatenate([test, 100 * train[:1]])
+    images = pool[indices]
+    labels = np.asarray(indices) % 2
+    # Compute the analytic reference once on the full pool, then select rows.
+    encoder = AngleTransform.fit(train, 4, 0)
+    a, b = encode(encoder, train), encode(encoder, pool)
+
+    def check(train_gram, test_rows, method):
+        np.testing.assert_allclose(train_gram, kernel(a, a, method), atol=1e-10, rtol=0)
+        np.testing.assert_allclose(test_rows, kernel(b, a, method)[indices], atol=1e-10, rtol=0)
+
+    # Intercept the matrices before scoring. A singleton has no meaningful AUC.
+    with patch.object(experiments, "svm_with_kernel") as classify:
+        experiments._run_classification_methods(
+            train, np.arange(len(train)) % 2, images, labels,
+            4, ["entangled_cx"], "D4", [], 0)
+    plain, pooled = classify.call_args_list
+    check(plain.args[0], plain.args[2], "fidelity")
+    check(pooled.args[0], pooled.args[2], "fidelity_d4")
+
+    with patch.object(experiments, "kernel_anomaly") as detect:
+        experiments._run_anomaly_methods(train, images, labels, 4, ["entangled_cx"], [], 0)
+    detect.assert_called_once()
+    check(detect.call_args.args[0], detect.call_args.args[1], "fidelity")
+
+
 def test_analytic_fidelity_matches_qiskit_at_all_fixed_depths():
     train, test = example()
     encoder = AngleTransform.fit(train, 4, 0)
