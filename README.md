@@ -1,5 +1,7 @@
 # QEGK Vision
 
+**[Project page & video](https://chengadi.science/projects/qegk-vision/)** · **[Interactive demo](https://chengadi.science/projects/qegk-vision/#lab)** · [Results & scope](https://chengadi.science/projects/qegk-vision/#results)
+
 **When should a classifier ignore a rotation?** On synthetic L and T shapes, averaging over the eight rotations and reflections of a square helped both an RBF kernel and a fidelity kernel. On pairs of horizontal and vertical bars, it erased the distinction the classifier needed.
 
 [Study design and paired intervals](docs/controlled.md) · [Run the study](scripts/run_controlled.py) · [Predictions](outputs/controlled/predictions.csv) · [Summary](outputs/controlled/summary.csv)
