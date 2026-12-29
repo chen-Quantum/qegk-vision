@@ -146,3 +146,9 @@ for every $g \in G$.
 ![D4 examples](outputs/public_readme/gallery.png)
 
 [Original project overview](outputs/public_readme/hero.png) · [Historical results plot before the preprocessing fix](outputs/public_readme/selected_result.png)
+
+## Run the interactive preview
+
+Compare shape and orientation predictions in the [browser demo](https://chengadi.science/projects/qegk-vision/#lab).
+To run the same controls locally, start `python3 -m http.server 8000 --bind 127.0.0.1` in the repository root and open [the local preview](http://127.0.0.1:8000/demo/).
+The [interactive module](demo/lab.js) runs in your browser.
