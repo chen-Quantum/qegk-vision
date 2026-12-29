@@ -81,14 +81,14 @@ function vision(el) {
       const size = Math.min((w - 7 * (cols - 1)) / cols, 73),
         step = w / cols
       const origin = rows * (size + 8) + 42
-      const icon = axis ? 'M-13 0 H13' : second ? 'M-12 -12 H12 M0 -12 V12' : 'M-10 -12 V12 H10'
+      const icon = axis ? (second ? 'M0 -13 V13' : 'M-13 0 H13') : second ? 'M-12 -12 H12 M0 -12 V12' : 'M-10 -12 V12 H10'
       let svg =
         label(0, 14, `D₄ orbit of ${name === 'L' ? 'an' : 'a'} ${name}${axis ? ' bar' : ''}`) +
         label(w, 14, '8 views', muted, 'end')
       for (let i = 0; i < 8; i++) {
         const x = step * ((i % cols) + 0.5),
           y = 29 + Math.floor(i / cols) * (size + 8) + size / 2
-        const c = axis && i % 2 ? rust : teal
+        const c = axis && (i + second) % 2 ? rust : teal
         svg +=
           box(x - size / 2, y - size / 2, size, size, c === teal ? '#e0efe9' : '#f9e7dc', 6) +
           `<path d="${icon}" transform="translate(${x} ${y}) scale(${size / 50}) rotate(${90 * (i % 4)}) scale(${i > 3 ? -1 : 1} 1)" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="square"/>`
@@ -111,7 +111,7 @@ function vision(el) {
         axis
           ? 'A quarter turn swaps the labels. Every D₄-invariant classifier must give both members of a pair the same prediction. It gets <strong>one out of two</strong> right.'
           : 'Every view keeps its shape label. Both pooled kernels correctly classified <strong>317 of 320</strong> held-out images across eight synthetic splits. Changing the example changes only the drawing.',
-        `Eight views of the same example. RBF accuracy changes from ${percent(scores[0])} to ${percent(scores[1])} and fidelity from ${percent(scores[2])} to ${percent(scores[3])} with pooling.`,
+        `Eight views of the selected ${name} example. RBF accuracy changes from ${percent(scores[0])} to ${percent(scores[1])} and fidelity from ${percent(scores[2])} to ${percent(scores[3])} with pooling.`,
       ]
     },
   )
