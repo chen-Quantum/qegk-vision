@@ -65,7 +65,8 @@ function vision(el) {
   plot(
     el,
     buttons('task', 'Prediction task', ['Shape', 'Orientation']) +
-      buttons('glyph', 'Example input', ['L', 'T']),
+      buttons('glyph', 'Example input', ['L', 'T']) +
+      '<button type="button" data-explain aria-expanded="false">Explain this task</button>',
     (w, get) => {
       const axis = get('task'),
         second = get('glyph'),
@@ -115,6 +116,30 @@ function vision(el) {
       ]
     },
   )
+  const explain = el.querySelector('[data-explain]')
+  const explanation = document.createElement('div')
+  explanation.id = 'qegk-explanation'
+  explanation.hidden = true
+  explanation.style.cssText = 'margin-top:14px;padding:14px;border:1px solid #cedbd9;border-radius:10px;background:#f8fbfa;line-height:1.55'
+  explanation.setAttribute('aria-live', 'polite')
+  el.querySelector('.controls').insertAdjacentElement('afterend', explanation)
+  const selectedTask = () => +el.querySelector('[data-input="task"][aria-pressed="true"]').value
+  const syncExplanation = () => {
+    explain.textContent = selectedTask() ? 'Explain the 50% ceiling' : 'Explain what D₄ preserves'
+    explain.setAttribute('aria-expanded', 'false')
+    explanation.hidden = true
+  }
+  explain.setAttribute('aria-controls', explanation.id)
+  explain.onclick = () => {
+    const orientation = selectedTask()
+    explain.setAttribute('aria-expanded', 'true')
+    explanation.hidden = false
+    explanation.innerHTML = orientation
+      ? '<strong>Why 50% is forced here.</strong> The horizontal bar and its quarter-turn are one source with opposite labels. D₄ pooling makes the classifier see them as the same input, so it must emit one prediction for both. One view is therefore right and the other is wrong. This is a symmetry limit, not evidence of a quantum advantage.'
+      : '<strong>Why shape survives.</strong> An L remains an L and a T remains a T under all eight D₄ views. Pooling removes the pose while keeping the class label, so it can improve robustness without forcing the answer to 50%.'
+  }
+  el.querySelectorAll('[data-input="task"]').forEach((button) => button.addEventListener('click', syncExplanation))
+  syncExplanation()
   // Keep the main plot usable even when the optional image file is unavailable.
   import('./qegk-cases.js').then(module => module.browse(el)).catch(console.warn)
 }
